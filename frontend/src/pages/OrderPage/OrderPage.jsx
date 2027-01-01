@@ -7,6 +7,7 @@ import ButtonComponent from '../../component/ButtonComponent/ButtonComponent'
 import {useDispatch, useSelector} from 'react-redux'
 import { decreaseAmount, increaseAmount, removeAllOrderProduct, removeOrderProduct, selectedOrder } from '../../redux/slides/orderSlide'
 import { convertPrice } from "../../untils";
+import { calculateOrderPricing } from '../../utils/orderPricing'
 import Loading1 from '../../component/LoadingComponent/Loading1'
 import ModalComponent from '../../component/ModalComponent/ModalComponent'
 import InputComponent from '../../component/InputComponent/InputComponent'
@@ -66,36 +67,16 @@ const OrderPage = () => {
         setIsOpenModalUpdateInfo(true)
     }
 
-    const priceMemo = useMemo(() => {
-        const result = order?.orderItemsSelected?.reduce((total, cur) => {
-            return total + ((cur.price * cur.amount))
-        }, 0)
-        return result
-    }, [order])
-
-    const priceDiscountMemo = useMemo(() => {
-        const result = order?.orderItemsSelected?.reduce((total, cur) => {
-            const discountPercent = cur.discount ?? 0;
-            return total + ((cur.price * cur.amount * discountPercent) / 100);
-        }, 0);
-        return result || 0;
-    }, [order]);
-
-    const priceShipMemo = useMemo(() => {
-        if(priceMemo >= 200000 && priceMemo < 500000){
-            return 10000
-        }
-        else if(priceMemo >= 500000 || order?.orderItemsSelected?.length === 0){
-            return 0
-        }
-        else {
-            return 20000
-        }
-    }, [priceMemo])
-
-    const totalPrice = useMemo(() => {
-        return Number(priceMemo) + Number(priceShipMemo) - Number(priceDiscountMemo);
-    }, [priceMemo, priceDiscountMemo, priceShipMemo]);
+    const pricing = useMemo(
+        () => calculateOrderPricing(order?.orderItemsSelected),
+        [order?.orderItemsSelected],
+    )
+    const {
+        itemsPrice: priceMemo,
+        discountPrice: priceDiscountMemo,
+        shippingPrice: priceShipMemo,
+        totalPrice,
+    } = pricing
 
     const handleChangeCount = (type, idProduct, countInStock) => {
         const currentItem = order.orderItems.find(item => item.product === idProduct);

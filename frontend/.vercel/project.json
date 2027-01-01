@@ -1,0 +1,16 @@
+{
+  "projectId": "prj_OB1EXp3qqOxzomWAcjCxveUV1wjj",
+  "orgId": "team_ZaWuE9MOQ2GZ2fB3PPPz6dfI",
+  "projectName": "se104-ecommerce",
+  "settings": {
+    "createdAt": 1798242519363,
+    "framework": "create-react-app",
+    "devCommand": null,
+    "installCommand": null,
+    "buildCommand": null,
+    "outputDirectory": null,
+    "rootDirectory": null,
+    "directoryListing": false,
+    "nodeVersion": "26.x"
+  }
+}

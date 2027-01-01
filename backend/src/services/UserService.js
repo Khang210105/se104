@@ -1,188 +1,114 @@
-const User = require('../models/UserModel')
-const bcrypt = require('bcrypt')
+const { randomUUID } = require('crypto')
+const db = require('../database')
+const bcrypt = require('bcryptjs')
 const { generalAccessToken, generalRefreshToken } = require('./jwtService')
 
-const createUser = (newUser) => {
-    return new Promise(async(resolve, reject) => {
-        const {name, email, password, confirmPassword, phone} = newUser
-        try {
-            const checkUser = await User.findOne({
-                email: email
-            })
-            if(checkUser !== null){
-                resolve({
-                    status: 'Error',
-                    message: 'The email is already',
-                })
-            }
-            const hash = bcrypt.hashSync(password, 10)
-            console.log('hash', hash)
-            const createdUser = await User.create({
-                name, 
-                email, 
-                password: hash,
-                phone
-            })
-            if(createdUser){
-                resolve({
-                    status: 'OK',
-                    message: 'SUCCESS',
-                    data: createdUser
-                })
-            }
-            resolve({})
-        } catch (e) {
-            reject(e)
-        }
-    })
+const userFields = new Set([
+    'name', 'email', 'password', 'isAdmin', 'phone', 'address', 'avatar', 'city',
+])
+const userColumns = `
+    id AS "_id", id, name, email, "isAdmin", phone, address,
+    avatar, city, "createdAt", "updatedAt"
+`
+const loginUserColumns = `${userColumns.replace('"isAdmin"', 'password, "isAdmin"')}`
+
+const mapUser = (user) => user && { ...user, isAdmin: Boolean(user.isAdmin) }
+const getUserById = async (id) => {
+    const { rows } = await db.query(`SELECT ${userColumns} FROM users WHERE id = $1`, [id])
+    return mapUser(rows[0])
+}
+const getUserByEmail = async (email) => {
+    const { rows } = await db.query(`SELECT ${loginUserColumns} FROM users WHERE email = $1`, [email])
+    return rows[0] && { ...rows[0], isAdmin: Boolean(rows[0].isAdmin) }
 }
 
-const loginUser = (userLogin) => {
-    return new Promise(async (resolve, reject) => {
-        const {email, password} = userLogin
-        try {
-            const checkUser = await User.findOne({
-                email: email
-            })
-            if(checkUser === null){
-                resolve({
-                    status: 'Error',
-                    message: 'Email hoặc mật khẩu không đúng',
-                })
-            }
-            const comparePassword = bcrypt.compareSync(password, checkUser.password)
+const createUser = async (newUser) => {
+    const { name, email, password, phone } = newUser
+    if (await getUserByEmail(email)) {
+        return { status: 'Error', message: 'The email is already' }
+    }
 
-            if (!comparePassword) {
-                resolve({
-                    status: 'Error',
-                    message: 'Email hoặc mật khẩu không đúng',
-                })
-            }
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    await db.query(`
+        INSERT INTO users (id, name, email, password, phone, "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `, [id, name ?? null, email, bcrypt.hashSync(password, 10), phone ?? null, now, now])
 
-            const access_token = await generalAccessToken({
-                id: checkUser.id,
-                isAdmin: checkUser.isAdmin,
-            })
-
-            const refresh_token = await generalRefreshToken({
-                id: checkUser.id,
-                isAdmin: checkUser.isAdmin,
-            })
-
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                access_token,
-                refresh_token
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+    return { status: 'OK', message: 'SUCCESS', data: await getUserById(id) }
 }
 
-const updateUser = (id, data) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const checkUser = await User.findOne({
-                _id: id
-            })
-            if (checkUser === null){
-                resolve({
-                    status: 'Error',
-                    message: 'The user is not defined',
-                })
+const loginUser = async ({ email, password }) => {
+    const user = await getUserByEmail(email)
+    if (!user || !bcrypt.compareSync(password, user.password)) {
+        return { status: 'Error', message: 'Email hoặc mật khẩu không đúng' }
+    }
+
+    const payload = { id: user.id, isAdmin: user.isAdmin }
+    return {
+        status: 'OK',
+        message: 'SUCCESS',
+        access_token: await generalAccessToken(payload),
+        refresh_token: await generalRefreshToken(payload),
+    }
+}
+
+const updateUser = async (id, data, allowAdminUpdate = false) => {
+    if (!await getUserById(id)) {
+        return { status: 'Error', message: 'The user is not defined' }
+    }
+
+    const updates = Object.entries(data)
+        .filter(([field]) => userFields.has(field) && (allowAdminUpdate || field !== 'isAdmin'))
+        .map(([field, value]) => {
+            if (field === 'password') {
+                return [field, bcrypt.hashSync(value, 10)]
             }
-
-            const updatedUser = await User.findByIdAndUpdate(id, data, {new: true})
-
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: updatedUser,
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
-}
-
-const deleteUser = (id) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const checkUser = await User.findOne({
-                _id: id
-            })
-            if(checkUser === null){
-                resolve({
-                    status: 'ERROR',
-                    message: 'The user is not defined'
-                })
+            if (field === 'isAdmin') {
+                return [field, Boolean(value)]
             }
+            return [field, value]
+        })
+    if (updates.length) {
+        const values = updates.map(([, value]) => value)
+        const assignments = updates.map(([field], index) => `"${field}" = $${index + 1}`)
+        values.push(new Date().toISOString(), id)
+        await db.query(`
+            UPDATE users SET ${assignments.join(', ')}, "updatedAt" = $${values.length - 1}
+            WHERE id = $${values.length}
+        `, values)
+    }
 
-            await User.findByIdAndDelete(id)
-
-            resolve({
-                status: 'OK',
-                message: 'Delete user SUCCESS'
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+    return { status: 'OK', message: 'SUCCESS', data: await getUserById(id) }
 }
 
-const deleteManyUsers = (ids) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            await User.deleteMany({_id: ids})
-            resolve({
-                status: 'OK',
-                message: 'Delete user SUCCESS'
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const deleteUser = async (id) => {
+    if (!await getUserById(id)) {
+        return { status: 'ERROR', message: 'The user is not defined' }
+    }
+    await db.query('DELETE FROM users WHERE id = $1', [id])
+    return { status: 'OK', message: 'Delete user SUCCESS' }
 }
 
-const getAllUser = () => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const allUser = await User.find()
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: allUser
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const deleteManyUsers = async (ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) {
+        return { status: 'OK', message: 'Delete user SUCCESS' }
+    }
+    const placeholders = ids.map((_, index) => `$${index + 1}`).join(', ')
+    await db.query(`DELETE FROM users WHERE id IN (${placeholders})`, ids)
+    return { status: 'OK', message: 'Delete user SUCCESS' }
 }
 
-const getDetailsUser = (id) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const user = await User.findOne({
-                _id: id
-            })
-            if(user === null){
-                resolve({
-                    status: 'ERROR',
-                    message: 'The user is not defined'
-                })
-            }
+const getAllUser = async () => {
+    const { rows } = await db.query(`SELECT ${userColumns} FROM users`)
+    return { status: 'OK', message: 'SUCCESS', data: rows.map(mapUser) }
+}
 
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: user
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const getDetailsUser = async (id) => {
+    const user = await getUserById(id)
+    return user
+        ? { status: 'OK', message: 'SUCCESS', data: user }
+        : { status: 'ERROR', message: 'The user is not defined' }
 }
 
 module.exports = {
@@ -192,5 +118,5 @@ module.exports = {
     deleteUser,
     getAllUser,
     getDetailsUser,
-    deleteManyUsers
+    deleteManyUsers,
 }

@@ -17,6 +17,7 @@ import * as OrderService from '../../services/OrderService'
 import { useQuery } from "@tanstack/react-query";
 import {orderContant} from '../../contant'
 import { convertPrice } from "../../untils";
+import { calculateOrderPricing } from '../../utils/orderPricing'
 
 const DetailsOrderPage = () => {
     const params = useParams()
@@ -37,20 +38,8 @@ const DetailsOrderPage = () => {
 
     const {isPending, data} = queryOrder
 
-    const priceMemo = useMemo(() => {
-        const result = data?.orderItems?.reduce((total, cur) => {
-            return total + ((cur.price * cur.amount))
-        }, 0)
-        return result
-    }, [data])
-
-    const priceDiscountMemo = useMemo(() => {
-        const result = data?.orderItems?.reduce((total, cur) => {
-            const discountPercent = cur.discount ?? 0;
-            return total + ((cur.price * cur.amount * discountPercent) / 100);
-        }, 0);
-        return result || 0;
-    }, [data]);
+    const pricing = useMemo(() => calculateOrderPricing(data?.orderItems), [data?.orderItems])
+    const { itemsPrice: priceMemo, discountPrice: priceDiscountMemo } = pricing
 
     const rowLabelStyle = {
     padding: '12px 16px',
@@ -155,7 +144,7 @@ const DetailsOrderPage = () => {
             </WrapperNameProduct>
             <WrapperItem>{convertPrice(order?.price)}</WrapperItem>
             <WrapperItem>{order?.amount}</WrapperItem>
-            <WrapperItem>{order?.discount ? convertPrice(priceMemo * order?.discount / 100) : '0 VND'}</WrapperItem>
+            <WrapperItem>{convertPrice(pricing.itemDiscounts[index])}</WrapperItem>
           </WrapperProduct>
         ))}
 

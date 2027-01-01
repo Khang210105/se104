@@ -34,7 +34,7 @@ const SignInPage = () => {
         data => UserService.loginUser(data)
     )
 
-    const { data, isLoading, isSuccess, isError } = mutation
+    const { data, isLoading, isSuccess, isError, error } = mutation
 
     useEffect(() => {
         if (isSuccess) {
@@ -61,6 +61,12 @@ const SignInPage = () => {
             }
         }
     }, [isSuccess, data]);
+
+    useEffect(() => {
+        if (isError) {
+            messageApi.error(error?.response?.data?.message || 'Đăng nhập thất bại')
+        }
+    }, [isError, error]);
 
     const handleGetDetailsUser = async (id, token) => {
         const res = await UserService.getDetailsUser(id, token)

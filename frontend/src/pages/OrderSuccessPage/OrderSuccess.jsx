@@ -5,11 +5,13 @@ import { useSelector } from 'react-redux'
 import { useLocation } from 'react-router-dom'
 import {orderContant} from '../../contant'
 import { convertPrice } from '../../untils'
+import { calculateOrderPricing } from '../../utils/orderPricing'
 
 const OrderSuccess = () => {
     const order = useSelector((state) => state.order)
     const location  = useLocation()
     const {state} = location
+    const pricing = calculateOrderPricing(state?.orders)
     console.log('state.order', state.order);
     return (
         <div style={{background: '#f5f5fa', width: '100%', height: '100vh'}}>
@@ -36,7 +38,7 @@ const OrderSuccess = () => {
                             </WrapperInfo>
                             <WrapperInfo>
                                 <WrapperItemOrderInfo>
-                                {state.orders?.map((order) => {
+                                {state?.orders?.map((order, index) => {
                                     console.log('state', order);
                                     return(
                                         <WrapperItemOrder>
@@ -58,7 +60,7 @@ const OrderSuccess = () => {
                                                 <span style={{fontSize:'13px', color:'#242424'}}> Số lượng {order?.amount} </span>
                                             </span>
                                             <span>
-                                                <span style={{fontSize:'13px', color:'#242424'}}> Giảm giá {convertPrice((order?.price * order?.amount) * order?.discount / 100)} </span>
+                                                <span style={{fontSize:'13px', color:'#242424'}}> Giảm giá {convertPrice(pricing.itemDiscounts[index])} </span>
                                             </span>
                                         </div>
                                         </WrapperItemOrder>

@@ -18,30 +18,26 @@ const generalRefreshToken = async (payload) => {
     return refresh_token
 }
 
-const refreshTokenJWTService = (token) => {
-    return new Promise((resolve, reject) => {
-        try {
-            jwt.verify(token, process.env.REFRESH_TOKEN, async (err, user)=>{
-                if(err){
-                    resolve({
-                        status: 'Error',
-                        message: 'The authentication'
-                    })
-                }
-                const access_token = await generalAccessToken({
-                    id: user?.id,
-                    isAdmin: user?.isAdmin,
-                })
-                resolve({
-                    status: 'OK',
-                    message: 'SUCCESS',
-                    access_token
-                })
-            })
-        } catch (e) {
-            reject(e)
-        }
+const refreshTokenJWTService = async (token) => {
+    let user
+    try {
+        user = jwt.verify(token, process.env.REFRESH_TOKEN)
+    } catch {
+        return { status: 'Error', message: 'The authentication' }
+    }
+    if (!user?.id) {
+        return { status: 'Error', message: 'The authentication' }
+    }
+
+    const access_token = await generalAccessToken({
+        id: user.id,
+        isAdmin: user.isAdmin,
     })
+    return {
+        status: 'OK',
+        message: 'SUCCESS',
+        access_token,
+    }
 }
 
 module.exports = {

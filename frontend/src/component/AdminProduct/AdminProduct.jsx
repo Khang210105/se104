@@ -64,7 +64,7 @@ const AdminProduct = ()=> {
                 type, 
                 countInStock,
                 discount
-            })
+            }, user?.access_token)
             return res    
         }
     )

@@ -1,52 +1,46 @@
-const jwt = require('jsonwebtoken');
-const dotenv = require('dotenv');
-const User = require('../models/UserModel');
-dotenv.config()
+const jwt = require('jsonwebtoken')
 
-const authMiddleware = (req, res, next) => {
-    const token = req.headers.token?.split(' ')[1];
-    jwt.verify(token, process.env.ACCESS_TOKEN, function(err, user){
-        if(err){
-            return res.status(404).json({
-                message: 'The authentication',
-                status: 'Error'
-            })
-        }
-        if (user?.isAdmin){
-            next()
-        }
-        else{
-            return res.status(404).json({
-                message: 'The authentication',
-                status: 'Error'
-            })
-        }
-    });
+const reject = (res, status = 401) => res.status(status).json({
+    message: 'Authentication required',
+    status: 'Error',
+})
+
+const authenticate = (req, res, next) => {
+    const header = req.headers.token || req.headers.authorization
+    const token = typeof header === 'string' && header.startsWith('Bearer ')
+        ? header.slice(7)
+        : header
+    if (!token || !process.env.ACCESS_TOKEN) {
+        return reject(res)
+    }
+
+    try {
+        req.authUser = jwt.verify(token, process.env.ACCESS_TOKEN)
+        return next()
+    } catch {
+        return reject(res)
+    }
 }
 
-const authUserMiddleware = (req, res, next) => {
-    const token = req.headers.token?.split(' ')[1];
-    const userID = req.params.id
-    jwt.verify(token, process.env.ACCESS_TOKEN , function(err, user){
-        if (err){
-            return res.status(404).json({
-                message: 'The authentication',
-                status: 'Error'
-            })
-        }
-        if (user?.isAdmin || user?.id === userID){
-            next()
-        }
-        else {
-            return res.status(404).json({
-                message: 'The authentication',
-                status: 'Error'
-            })
-        }
-    });
-}
+const authTokenMiddleware = authenticate
+
+const authMiddleware = (req, res, next) => authenticate(req, res, () => {
+    if (req.authUser?.isAdmin) {
+        return next()
+    }
+    return reject(res, 403)
+})
+
+const authUserMiddleware = (req, res, next) => authenticate(req, res, () => {
+    const requestedUserId = req.params.id || req.body?.user
+    if (req.authUser?.isAdmin || (requestedUserId && req.authUser?.id === requestedUserId)) {
+        return next()
+    }
+    return reject(res, 403)
+})
 
 module.exports = {
     authMiddleware,
-    authUserMiddleware
+    authTokenMiddleware,
+    authUserMiddleware,
 }

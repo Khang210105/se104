@@ -1,36 +1,40 @@
-import axios from "axios"
+import { api } from './api'
 import {axiosJWT} from './UserService'
 
 export const getAllProduct = async (search, limit) => {
     let res = {}
     if (search?.length > 0) {
-        res = await axios.get(`http://localhost:3001/api/product/get-all?filter=name&filter=${search}&limit=${limit}`)
+        res = await api.get('/product/get-all', { params: { filter: ['name', search], limit } })
     }
     else {
-        res = await axios.get(`http://localhost:3001/api/product/get-all?limit=${limit}`)
+        res = await api.get('/product/get-all', { params: { limit } })
     }
     return res.data
 }
 
 export const getProductType = async (type, page, limit) => {
     if (type) {
-        const res = await axios.get(`http://localhost:3001/api/product/get-all?filter=type&filter=${type}&limit=${limit}&page=${page}`)
+        const res = await api.get('/product/get-all', { params: { filter: ['type', type], limit, page } })
         return res.data
     }
 }
 
-export const createProduct = async (data) => {
-    const res = await axios.post(`http://localhost:3001/api/product/create`, data)
+export const createProduct = async (data, access_token) => {
+    const res = await axiosJWT.post('/product/create', data, {
+        headers: {
+            token: `Bearer ${access_token}`,
+        }
+    })
     return res.data
 }
 
 export const getDetailsProduct = async (id) => {
-    const res = await axios.get(`http://localhost:3001/api/product/get-details/${id}`)
+    const res = await api.get(`/product/get-details/${id}`)
     return res.data
 }
 
 export const updateProduct = async (id, access_token, data) => {
-    const res = await axiosJWT.put(`http://localhost:3001/api/product/update/${id}`, data, {
+    const res = await axiosJWT.put(`/product/update/${id}`, data, {
         headers: {
             token: `Bearer ${access_token}`,
         }
@@ -39,7 +43,7 @@ export const updateProduct = async (id, access_token, data) => {
 }
 
 export const deleteProduct = async (id, access_token) => {
-    const res = await axiosJWT.delete(`http://localhost:3001/api/product/delete/${id}`, {
+    const res = await axiosJWT.delete(`/product/delete/${id}`, {
         headers: {
             token: `Bearer ${access_token}`,
         }
@@ -48,7 +52,7 @@ export const deleteProduct = async (id, access_token) => {
 }
 
 export const deleteManyProduct = async (data, access_token) => {
-    const res = await axiosJWT.post(`http://localhost:3001/api/product/delete-many`, data, {
+    const res = await axiosJWT.post('/product/delete-many', data, {
         headers: {
             token: `Bearer ${access_token}`,
         }
@@ -57,6 +61,6 @@ export const deleteManyProduct = async (data, access_token) => {
 }
 
 export const getAllTypeProduct = async () => {
-    const res = await axios.get(`http://localhost:3001/api/product/get-all-type`)
+    const res = await api.get('/product/get-all-type')
     return res.data
 }

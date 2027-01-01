@@ -10,11 +10,12 @@ const createProduct = async (req, res) => {
             });
         }
         const response = await ProductService.createProduct(req.body);
-        console.log('response', response)
         return res.status(200).json(response);
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to create product:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -32,9 +33,11 @@ const updateProduct = async (req, res) => {
         }
         const response = await ProductService.updateProduct(productId, data)
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to update product:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -50,9 +53,11 @@ const getDetailsProduct = async (req, res) => {
         }
         const response = await ProductService.getDetailsProduct(productId)
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to retrieve product:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -68,9 +73,11 @@ const deleteProduct = async (req, res) => {
         }
         const response = await ProductService.deleteProduct(productId)
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to delete product:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -86,9 +93,11 @@ const deleteMany = async (req, res) => {
         }
         const response = await ProductService.deleteManyProducts(ids)
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to delete products:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -96,12 +105,13 @@ const deleteMany = async (req, res) => {
 const getAllProduct = async (req, res) => {
     try {
         const {limit, page, sort, filter} = req.query
-        console.log('req.query', req.query);
         const response = await ProductService.getAllProduct(Number(limit) || null, Number(page) || 0, sort, filter)
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to list products:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }
@@ -110,9 +120,11 @@ const getAllType = async (req, res) => {
     try {
         const response = await ProductService.getAllType()
         return res.status(200).json(response)
-    } catch (e) {
-        return res.status(404).json({
-            message: e
+    } catch (error) {
+        console.error('Failed to list product types:', error)
+        return res.status(500).json({
+            status: 'Error',
+            message: 'Internal server error',
         })
     }
 }

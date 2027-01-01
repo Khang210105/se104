@@ -1,197 +1,129 @@
-const Product = require('../models/ProductModel')
+const { randomUUID } = require('crypto')
+const db = require('../database')
 
-const createProduct = (newProduct) => {
-    return new Promise(async(resolve, reject) => {
-        const {name, image, type, price, countInStock, rating, description, discount} = newProduct
-        try {
-            const checkProduct = await Product.findOne({
-                name: name
-            })
-            if(checkProduct !== null){
-                resolve({
-                    status: 'Error',
-                    message: 'The name of product is already',
-                })
-            }
-            const newProduct = await Product.create({
-                name, 
-                image, 
-                type,  
-                countInStock: Number(countInStock),
-                price,
-                rating, 
-                description,
-                discount: Number(discount),
-            })
-            if(newProduct){
-                resolve({
-                    status: 'OK',
-                    message: 'SUCCESS',
-                    data: newProduct
-                })
-            }
-        } catch (e) {
-            reject(e)
-        }
-    })
+const productFields = new Set([
+    'name', 'image', 'type', 'price', 'countInStock', 'rating',
+    'description', 'discount', 'selled',
+])
+const productColumns = `
+    id AS "_id", id, name, image, type, price, "countInStock", rating,
+    description, discount, selled, "createdAt", "updatedAt"
+`
+
+const getProductById = async (id) => {
+    const { rows } = await db.query(`SELECT ${productColumns} FROM products WHERE id = $1`, [id])
+    return rows[0] ?? null
 }
 
-const updateProduct = (id, data) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const checkProduct = await Product.findOne({
-                _id: id
-            })
-            if(checkProduct === null){
-                resolve({
-                    status: 'OK',
-                    message: 'The product is not defined',
-                })
-            }
+const createProduct = async (newProduct) => {
+    const { name, image, type, price, countInStock, rating, description, discount } = newProduct
+    const existing = await db.query('SELECT 1 FROM products WHERE name = $1', [name])
+    if (existing.rowCount) {
+        return { status: 'Error', message: 'The name of product is already' }
+    }
 
-            const updateProduct = await Product.findByIdAndUpdate(id, data, {new: true})
+    const id = randomUUID()
+    const now = new Date().toISOString()
+    const { rows } = await db.query(`
+        INSERT INTO products (
+            id, name, image, type, price, "countInStock", rating,
+            description, discount, "createdAt", "updatedAt"
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        RETURNING ${productColumns}
+    `, [
+        id, name, image, type, Number(price), Number(countInStock), Number(rating),
+        description ?? null, discount === undefined ? null : Number(discount), now, now,
+    ])
 
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: updateProduct,
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+    return { status: 'OK', message: 'SUCCESS', data: rows[0] }
 }
 
-const deleteProduct = (id) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const checkProduct = await Product.findOne({
-                _id: id
-            })
-            if(checkProduct === null){
-                resolve({
-                    status: 'OK',
-                    message: 'The product is not defined'
-                })
-            }
+const updateProduct = async (id, data) => {
+    const product = await getProductById(id)
+    if (!product) {
+        return { status: 'OK', message: 'The product is not defined' }
+    }
 
-            await Product.findByIdAndDelete(id)
+    const updates = Object.entries(data).filter(([field]) => productFields.has(field))
+    if (updates.length) {
+        const values = updates.map(([, value]) => value)
+        const assignments = updates.map(([field], index) => `"${field}" = $${index + 1}`)
+        values.push(new Date().toISOString(), id)
+        await db.query(`
+            UPDATE products SET ${assignments.join(', ')}, "updatedAt" = $${values.length - 1}
+            WHERE id = $${values.length}
+        `, values)
+    }
 
-            resolve({
-                status: 'OK',
-                message: 'Delete product SUCCESS'
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+    return { status: 'OK', message: 'SUCCESS', data: await getProductById(id) }
 }
 
-const deleteManyProducts = (ids) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            await Product.deleteMany({_id: ids})
-            resolve({
-                status: 'OK',
-                message: 'Delete product SUCCESS'
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const deleteProduct = async (id) => {
+    if (!await getProductById(id)) {
+        return { status: 'OK', message: 'The product is not defined' }
+    }
+    await db.query('DELETE FROM products WHERE id = $1', [id])
+    return { status: 'OK', message: 'Delete product SUCCESS' }
 }
 
-const getAllProduct = (limit, page, sort, filter) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const totalProduct = await Product.countDocuments()
-            let allProduct = []
-            if(filter){
-                const label = filter[0];
-                const allObjectFilter = await Product.find( {[label]: {'$regex':filter[1]}}).limit(limit).skip(page * limit)
-                resolve({
-                    status: 'OK',
-                    message: 'SUCCESS',
-                    data: allObjectFilter,
-                    total: totalProduct,
-                    pageCurrent: Number(page+1),
-                    totalPage: Math.ceil(totalProduct / limit)
-                })
-            }
-
-            if(sort){
-                const objectSort = {}
-                objectSort[sort[1]] = sort[0]
-                const allProductSort = await Product.find().limit(limit).skip(page * limit).sort(objectSort)
-                resolve({
-                    status: 'OK',
-                    message: 'SUCCESS',
-                    data: allProductSort,
-                    total: totalProduct,
-                    pageCurrent: Number(page+1),
-                    totalPage: Math.ceil(totalProduct / limit)
-                })
-            }
-            if(!limit){
-                allProduct = await Product.find()
-            }
-            else{
-                allProduct = await Product.find().limit(limit).skip(page*limit)
-            }
-            
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: allProduct,
-                total: totalProduct,
-                pageCurrent: Number(page+1),
-                totalPage: Math.ceil(totalProduct / limit)
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const deleteManyProducts = async (ids) => {
+    if (!Array.isArray(ids) || ids.length === 0) {
+        return { status: 'OK', message: 'Delete product SUCCESS' }
+    }
+    const placeholders = ids.map((_, index) => `$${index + 1}`).join(', ')
+    await db.query(`DELETE FROM products WHERE id IN (${placeholders})`, ids)
+    return { status: 'OK', message: 'Delete product SUCCESS' }
 }
 
-const getDetailsProduct = (id) => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const product = await Product.findOne({
-                _id: id
-            })
-            if(product === null){
-                resolve({
-                    status: 'OK',
-                    message: 'The product is not defined'
-                })
-            }
+const getAllProduct = async (limit, page, sort, filter) => {
+    const conditions = []
+    const values = []
+    if (Array.isArray(filter) && ['name', 'type'].includes(filter[0]) && filter[1]) {
+        conditions.push(`"${filter[0]}" ILIKE $${values.length + 1}`)
+        values.push(`%${String(filter[1])}%`)
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const totalResult = await db.query(
+        `SELECT COUNT(*) AS total FROM products ${where}`,
+        values,
+    )
+    const totalProduct = Number(totalResult.rows[0].total)
 
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: product
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+    let orderBy = ''
+    if (Array.isArray(sort) && productFields.has(sort[1])) {
+        const direction = String(sort[0]).toLowerCase() === 'desc' ? 'DESC' : 'ASC'
+        orderBy = `ORDER BY "${sort[1]}" ${direction}`
+    }
+
+    let query = `SELECT ${productColumns} FROM products ${where} ${orderBy}`
+    const queryValues = [...values]
+    if (limit) {
+        queryValues.push(limit, Math.max(0, page) * limit)
+        query += ` LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`
+    }
+    const { rows: products } = await db.query(query, queryValues)
+
+    return {
+        status: 'OK',
+        message: 'SUCCESS',
+        data: products,
+        total: totalProduct,
+        pageCurrent: Number(page + 1),
+        totalPage: limit ? Math.ceil(totalProduct / limit) : 1,
+    }
 }
 
-const getAllType = () => {
-    return new Promise(async(resolve, reject) => {
-        try {
-            const allType = await Product.distinct('type')
-            resolve({
-                status: 'OK',
-                message: 'SUCCESS',
-                data: allType,
-            })
-        } catch (e) {
-            reject(e)
-        }
-    })
+const getDetailsProduct = async (id) => {
+    const product = await getProductById(id)
+    return product
+        ? { status: 'OK', message: 'SUCCESS', data: product }
+        : { status: 'OK', message: 'The product is not defined' }
 }
 
+const getAllType = async () => {
+    const { rows } = await db.query('SELECT DISTINCT type FROM products')
+    return { status: 'OK', message: 'SUCCESS', data: rows.map(({ type }) => type) }
+}
 
 module.exports = {
     createProduct,
@@ -200,5 +132,5 @@ module.exports = {
     deleteProduct,
     getAllProduct,
     deleteManyProducts,
-    getAllType
+    getAllType,
 }
